@@ -4,7 +4,6 @@ on:
   workflow_dispatch:
   push:
     paths:
-      - "DubaiRP_Launcher.zip"
       - ".github/workflows/android.yml"
 
 permissions:
@@ -17,15 +16,21 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Check source archive
-        run: test -f DubaiRP_Launcher.zip
+      - name: Download launcher source from latest GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download --repo "${{ github.repository }}" --pattern "DubaiRP_Launcher.zip" --dir .
+          test -f DubaiRP_Launcher.zip
 
       - name: Extract launcher source
         run: |
           mkdir -p launcher-src
           unzip -q DubaiRP_Launcher.zip -d launcher-src
-          test -f launcher-src/gradlew
-          test -f launcher-src/app/build.gradle || test -f launcher-src/app/build.gradle.kts
+          WRAPPER=$(find launcher-src -name gradlew -type f -print -quit)
+          test -n "$WRAPPER"
+          ROOT=$(dirname "$WRAPPER")
+          echo "LAUNCHER_ROOT=$ROOT" >> "$GITHUB_ENV"
 
       - name: Set up JDK
         uses: actions/setup-java@v4
@@ -42,7 +47,7 @@ jobs:
           sdkmanager "platform-tools" "platforms;android-33" "build-tools;35.0.0"
 
       - name: Build debug APK
-        working-directory: launcher-src
+        working-directory: ${{ github.workspace }}/${{ env.LAUNCHER_ROOT }}
         run: |
           chmod +x ./gradlew
           ./gradlew :app:assembleDebug --no-daemon --stacktrace
@@ -52,6 +57,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: Dubai-RP-debug
-          path: launcher-src/app/build/outputs/apk/debug/*.apk
+          path: ${{ github.workspace }}/${{ env.LAUNCHER_ROOT }}/app/build/outputs/apk/debug/*.apk
           if-no-files-found: warn
           retention-days: 14
