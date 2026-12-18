@@ -1,0 +1,57 @@
+name: Build Dubai RP Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "DubaiRP_Launcher.zip"
+      - ".github/workflows/android.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Check source archive
+        run: test -f DubaiRP_Launcher.zip
+
+      - name: Extract launcher source
+        run: |
+          mkdir -p launcher-src
+          unzip -q DubaiRP_Launcher.zip -d launcher-src
+          test -f launcher-src/gradlew
+          test -f launcher-src/app/build.gradle || test -f launcher-src/app/build.gradle.kts
+
+      - name: Set up JDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK packages
+        run: |
+          yes | sdkmanager --licenses
+          sdkmanager "platform-tools" "platforms;android-33" "build-tools;35.0.0"
+
+      - name: Build debug APK
+        working-directory: launcher-src
+        run: |
+          chmod +x ./gradlew
+          ./gradlew :app:assembleDebug --no-daemon --stacktrace
+
+      - name: Upload APK
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Dubai-RP-debug
+          path: launcher-src/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: warn
+          retention-days: 14
